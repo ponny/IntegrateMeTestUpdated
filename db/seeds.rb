@@ -8,8 +8,8 @@
 
 
 {
-    1 => {name: "Name+Email comp", requires_entry_name: true},
-    2 => {name: "Email only comp", requires_entry_name: false},
+    1 => {name: "Name+Email comp", requires_entry_name: true, mailchimp_list_id: ENV["MAILCHIMP_LIST_ID"]},
+    2 => {name: "Email only comp", requires_entry_name: false, mailchimp_list_id: ENV["MAILCHIMP_LIST_ID"]},
 }.each_pair do |id, data|
   c = Competition.find_or_initialize_by(id: id)
   c.attributes = data

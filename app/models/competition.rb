@@ -1,5 +1,5 @@
 class Competition < ApplicationRecord
   has_many :entries, inverse_of: :competition
 
-  validates_presence_of :name
+  validates :name, presence: true
 end

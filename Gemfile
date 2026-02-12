@@ -10,9 +10,11 @@ gem 'sassc-rails'
 gem 'terser'
 gem 'jbuilder'
 gem 'bootsnap', require: false
+gem 'solid_queue'
 
 gem 'angularjs-rails'
 gem 'angular_rails_csrf'
+gem 'gibbon'
 
 group :development, :test do
   gem 'debug', platforms: %i[mri windows]
