@@ -13,6 +13,7 @@ gem 'bootsnap', require: false
 
 gem 'angularjs-rails'
 gem 'angular_rails_csrf'
+gem 'gibbon'
 
 group :development, :test do
   gem 'debug', platforms: %i[mri windows]

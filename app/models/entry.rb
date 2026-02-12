@@ -4,6 +4,7 @@ class Entry < ApplicationRecord
   belongs_to :competition
 
   before_validation :clean_email
+  after_create :subscribe_to_mailchimp
 
   validates :email, presence: true, format: { with: EMAIL_REGEX, allow_blank: true, allow_nil: true },
                     uniqueness: { scope: :competition_id, message: "has already entered this competition" }
@@ -16,5 +17,11 @@ class Entry < ApplicationRecord
 
     def requires_name
       competition.requires_entry_name?
+    end
+
+    def subscribe_to_mailchimp
+      MailchimpService.new.subscribe(self)
+    rescue MailchimpService::SubscriptionError => e
+      Rails.logger.error("MailChimp subscription failed for entry #{id}: #{e.message}")
     end
 end
