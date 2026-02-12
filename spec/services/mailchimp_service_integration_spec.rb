@@ -9,59 +9,59 @@ RSpec.describe MailchimpService, :integration do
   let(:api_key) { ENV["MAILCHIMP_API_KEY"] }
   let(:list_id) { ENV["MAILCHIMP_LIST_ID"] }
   let(:service) { described_class.new(api_key: api_key, list_id: list_id) }
-  let(:competition) { Competition.create!(name: "Integration Test") }
+  let(:competition) { Competition.create!(name: "Integration Test", requires_entry_name: false) }
 
   before do
     skip "Set MAILCHIMP_API_KEY and MAILCHIMP_LIST_ID to run integration tests" unless api_key.present? && list_id.present?
   end
 
+  after do
+    # Clean up: unsubscribe the test member
+    if defined?(@test_email) && @test_email.present?
+      gibbon = Gibbon::Request.new(api_key: api_key)
+      subscriber_hash = Digest::MD5.hexdigest(@test_email.downcase)
+      gibbon.lists(list_id).members(subscriber_hash).update(body: { status: "unsubscribed" }) rescue nil
+    end
+  end
+
+  # MailChimp rejects @example.com as fake. Use a real domain with + aliases.
+  # Set MAILCHIMP_TEST_EMAIL to your real email, e.g. you@gmail.com
+  # Tests will use you+test-abc123@gmail.com style addresses.
+  let(:base_email) { ENV.fetch("MAILCHIMP_TEST_EMAIL", "integratemetest@gmail.com") }
+  let(:test_domain) { base_email.split("@").last }
+  let(:test_local) { base_email.split("@").first }
+
   it "subscribes an entry with name and email to MailChimp" do
-    email = "integration-test-#{SecureRandom.hex(4)}@example.com"
-    entry = Entry.new(competition: competition, name: "Integration Test", email: email)
-    # Skip the after_create callback so we control the call
-    entry.save!(validate: true)
+    @test_email = "#{test_local}+test-#{SecureRandom.hex(4)}@#{test_domain}"
+    entry = Entry.new(competition: competition, name: "Integration Test", email: @test_email)
 
     response = service.subscribe(entry)
 
-    expect(response).to be_a(Hash)
-    expect(response["email_address"]).to eq(email)
-    expect(response["status"]).to eq("subscribed")
-
-    # Clean up: archive the test member
-    gibbon = Gibbon::Request.new(api_key: api_key)
-    subscriber_hash = Digest::MD5.hexdigest(email.downcase)
-    gibbon.lists(list_id).members(subscriber_hash).update(body: { status: "unsubscribed" }) rescue nil
+    expect(response.body["email_address"]).to eq(@test_email)
+    expect(response.body["status"]).to eq("subscribed")
   end
 
   it "subscribes an entry with email only to MailChimp" do
-    email = "integration-test-#{SecureRandom.hex(4)}@example.com"
-    entry = Entry.new(competition: competition, name: nil, email: email)
-    entry.save!(validate: true)
+    @test_email = "#{test_local}+test-#{SecureRandom.hex(4)}@#{test_domain}"
+    entry = Entry.new(competition: competition, name: nil, email: @test_email)
 
     response = service.subscribe(entry)
 
-    expect(response).to be_a(Hash)
-    expect(response["email_address"]).to eq(email)
-    expect(response["status"]).to eq("subscribed")
-
-    # Clean up
-    gibbon = Gibbon::Request.new(api_key: api_key)
-    subscriber_hash = Digest::MD5.hexdigest(email.downcase)
-    gibbon.lists(list_id).members(subscriber_hash).update(body: { status: "unsubscribed" }) rescue nil
+    expect(response.body["email_address"]).to eq(@test_email)
+    expect(response.body["status"]).to eq("subscribed")
   end
 
-  it "raises SubscriptionError for duplicate subscribers" do
-    email = "integration-dup-#{SecureRandom.hex(4)}@example.com"
-    entry = Entry.new(competition: competition, name: "Dup Test", email: email)
-    entry.save!(validate: true)
+  it "handles duplicate subscribers gracefully via upsert" do
+    @test_email = "#{test_local}+dup-#{SecureRandom.hex(4)}@#{test_domain}"
+    entry = Entry.new(competition: competition, name: "First Sub", email: @test_email)
 
     service.subscribe(entry)
 
-    expect { service.subscribe(entry) }.to raise_error(MailchimpService::SubscriptionError)
+    # Second subscribe with updated name should not raise
+    entry_updated = Entry.new(competition: competition, name: "Updated Name", email: @test_email)
+    response = service.subscribe(entry_updated)
 
-    # Clean up
-    gibbon = Gibbon::Request.new(api_key: api_key)
-    subscriber_hash = Digest::MD5.hexdigest(email.downcase)
-    gibbon.lists(list_id).members(subscriber_hash).update(body: { status: "unsubscribed" }) rescue nil
+    expect(response.body["email_address"]).to eq(@test_email)
+    expect(response.body["merge_fields"]["FNAME"]).to eq("Updated Name")
   end
 end

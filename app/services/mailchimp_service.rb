@@ -10,14 +10,15 @@ class MailchimpService
     return if @api_key.blank? || @list_id.blank?
 
     gibbon = Gibbon::Request.new(api_key: @api_key)
+    subscriber_hash = Digest::MD5.hexdigest(entry.email.downcase)
 
     merge_fields = {}
     merge_fields[:FNAME] = entry.name if entry.name.present?
 
-    gibbon.lists(@list_id).members.create(
+    gibbon.lists(@list_id).members(subscriber_hash).upsert(
       body: {
         email_address: entry.email,
-        status: "subscribed",
+        status_if_new: "subscribed",
         merge_fields: merge_fields
       }
     )

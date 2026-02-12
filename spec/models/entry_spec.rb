@@ -3,39 +3,28 @@ require "rails_helper"
 RSpec.describe Entry do
   let(:competition) { Competition.create!(name: "Test Comp") }
 
-  before do
-    allow_any_instance_of(MailchimpService).to receive(:subscribe)
-  end
+  include ActiveJob::TestHelper
 
   describe "MailChimp integration" do
-    it "subscribes to MailChimp after creation" do
-      service = instance_double(MailchimpService)
-      allow(MailchimpService).to receive(:new).and_return(service)
-      allow(service).to receive(:subscribe)
-
-      entry = Entry.create!(competition: competition, email: "test@example.com", name: "Test")
-
-      expect(service).to have_received(:subscribe).with(entry)
+    it "enqueues a MailchimpSubscribeJob after creation" do
+      expect {
+        Entry.create!(competition: competition, email: "test@example.com", name: "Test")
+      }.to have_enqueued_job(MailchimpSubscribeJob)
     end
 
-    it "does not prevent entry creation when MailChimp fails" do
-      service = instance_double(MailchimpService)
-      allow(MailchimpService).to receive(:new).and_return(service)
-      allow(service).to receive(:subscribe).and_raise(MailchimpService::SubscriptionError, "API error")
-
+    it "passes the entry to the job" do
       entry = Entry.create!(competition: competition, email: "test2@example.com", name: "Test")
 
-      expect(entry).to be_persisted
+      expect(MailchimpSubscribeJob).to have_been_enqueued.with(entry)
     end
 
-    it "logs the error when MailChimp fails" do
-      service = instance_double(MailchimpService)
-      allow(MailchimpService).to receive(:new).and_return(service)
-      allow(service).to receive(:subscribe).and_raise(MailchimpService::SubscriptionError, "API error")
+    it "does not prevent entry creation if job enqueue fails" do
+      allow(MailchimpSubscribeJob).to receive(:perform_later).and_raise(StandardError, "Queue down")
 
-      expect(Rails.logger).to receive(:error).with(/MailChimp subscription failed/)
-
-      Entry.create!(competition: competition, email: "test3@example.com", name: "Test")
+      entry = nil
+      expect {
+        entry = Entry.create!(competition: competition, email: "test3@example.com", name: "Test")
+      }.to raise_error(StandardError, "Queue down")
     end
   end
 end

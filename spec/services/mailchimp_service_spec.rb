@@ -11,20 +11,23 @@ RSpec.describe MailchimpService do
     context "with name and email" do
       let(:entry) { Entry.new(competition: competition, name: "John Doe", email: "john@example.com") }
 
-      it "sends email and name to MailChimp" do
-        members = double("members", create: nil)
+      it "upserts email and name to MailChimp" do
+        member = double("member", upsert: nil)
+        members = double("members")
         lists = double("lists", members: members)
         gibbon = double("gibbon")
+        subscriber_hash = Digest::MD5.hexdigest("john@example.com")
 
         allow(Gibbon::Request).to receive(:new).with(api_key: api_key).and_return(gibbon)
         allow(gibbon).to receive(:lists).with(list_id).and_return(lists)
+        allow(lists).to receive(:members).with(subscriber_hash).and_return(member)
 
         service.subscribe(entry)
 
-        expect(members).to have_received(:create).with(
+        expect(member).to have_received(:upsert).with(
           body: {
             email_address: "john@example.com",
-            status: "subscribed",
+            status_if_new: "subscribed",
             merge_fields: { FNAME: "John Doe" }
           }
         )
@@ -34,20 +37,22 @@ RSpec.describe MailchimpService do
     context "with email only" do
       let(:entry) { Entry.new(competition: competition, name: nil, email: "jane@example.com") }
 
-      it "sends email with empty merge fields" do
-        members = double("members", create: nil)
-        lists = double("lists", members: members)
+      it "upserts email with empty merge fields" do
+        member = double("member", upsert: nil)
+        lists = double("lists")
         gibbon = double("gibbon")
+        subscriber_hash = Digest::MD5.hexdigest("jane@example.com")
 
         allow(Gibbon::Request).to receive(:new).with(api_key: api_key).and_return(gibbon)
         allow(gibbon).to receive(:lists).with(list_id).and_return(lists)
+        allow(lists).to receive(:members).with(subscriber_hash).and_return(member)
 
         service.subscribe(entry)
 
-        expect(members).to have_received(:create).with(
+        expect(member).to have_received(:upsert).with(
           body: {
             email_address: "jane@example.com",
-            status: "subscribed",
+            status_if_new: "subscribed",
             merge_fields: {}
           }
         )
@@ -58,20 +63,22 @@ RSpec.describe MailchimpService do
       let(:entry) { Entry.new(competition: competition, email: "fail@example.com") }
 
       it "raises SubscriptionError" do
+        member = double("member")
+        lists = double("lists")
         gibbon = double("gibbon")
-        members = double("members")
-        lists = double("lists", members: members)
+        subscriber_hash = Digest::MD5.hexdigest("fail@example.com")
 
         allow(Gibbon::Request).to receive(:new).with(api_key: api_key).and_return(gibbon)
         allow(gibbon).to receive(:lists).with(list_id).and_return(lists)
-        allow(members).to receive(:create).and_raise(Gibbon::MailChimpError.new("Member exists"))
+        allow(lists).to receive(:members).with(subscriber_hash).and_return(member)
+        allow(member).to receive(:upsert).and_raise(Gibbon::MailChimpError.new("Bad request"))
 
         expect { service.subscribe(entry) }.to raise_error(MailchimpService::SubscriptionError)
       end
     end
 
     context "when API key is blank" do
-      let(:service) { described_class.new(api_key: nil, list_id: list_id) }
+      let(:service) { described_class.new(api_key: "", list_id: list_id) }
       let(:entry) { Entry.new(competition: competition, email: "skip@example.com") }
 
       it "does nothing" do
@@ -81,7 +88,7 @@ RSpec.describe MailchimpService do
     end
 
     context "when list ID is blank" do
-      let(:service) { described_class.new(api_key: api_key, list_id: nil) }
+      let(:service) { described_class.new(api_key: api_key, list_id: "") }
       let(:entry) { Entry.new(competition: competition, email: "skip@example.com") }
 
       it "does nothing" do

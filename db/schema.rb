@@ -10,12 +10,13 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2016_01_25_020403) do
+ActiveRecord::Schema[8.0].define(version: 2026_02_12_015712) do
   create_table "competitions", force: :cascade do |t|
     t.string "name"
     t.boolean "requires_entry_name", default: true
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
+    t.string "mailchimp_list_id"
   end
 
   create_table "entries", force: :cascade do |t|

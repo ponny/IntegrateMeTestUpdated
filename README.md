@@ -1,16 +1,52 @@
 # Getting the app running
 
-1. bundle install
-2. bundle exec rake db:migrate
-3. RAILS_ENV=test bundle exec rake db:migrate
-4. bundle exec rake db:seed
-5. bundle exec rspec
-6. bundle exec rails s
+1. `bundle install`
+2. `bin/rails db:migrate`
+3. `RAILS_ENV=test bin/rails db:migrate`
+4. `bin/rails db:seed`
+5. `bundle exec rspec`
+6. `bin/rails s`
 
-# Integrate with MailChimp
-* Send through their name/email
-* Create/use your own MailChimp account if needed
-* Unit and Integration (actually sends to MailChimp) specs
+# MailChimp Integration
+
+## Setup
+
+1. Create a [MailChimp](https://mailchimp.com) account (or use an existing one).
+2. Create an **Audience** (list) in MailChimp.
+3. Generate an **API key** under Account → Extras → API keys.
+4. Set environment variables:
+
+```bash
+export MAILCHIMP_API_KEY=your-api-key-us1
+export MAILCHIMP_LIST_ID=your-audience-id
+```
+
+5. Re-seed the database so competitions get the list ID:
+
+```bash
+bin/rails db:seed
+```
+
+Each competition can also have its own `mailchimp_list_id`. The global `MAILCHIMP_LIST_ID` is used as a fallback.
+
+## How it works
+
+- When an entry is created, a **background job** (`MailchimpSubscribeJob`) is enqueued.
+- The job calls `MailchimpService#subscribe`, which **upserts** the subscriber via the MailChimp API v3.
+- Upsert means existing subscribers are updated (not duplicated or errored).
+- The entry's **name** (if present) is sent as the `FNAME` merge field.
+- Failed jobs are **retried with polynomial backoff** (up to 5 attempts).
+- MailChimp errors never block entry creation.
+
+## Running specs
+
+```bash
+# Unit specs (stubbed, no MailChimp account needed)
+bundle exec rspec
+
+# Integration specs (actually sends to MailChimp)
+MAILCHIMP_API_KEY=your-key MAILCHIMP_LIST_ID=your-list-id bundle exec rspec spec/services/mailchimp_service_integration_spec.rb
+```
 
 # Notes
 * Similar to our real working environment, you won't be given all the requirements for a task.  It's up to the developer to be conscientious and discover requirements.

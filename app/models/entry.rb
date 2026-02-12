@@ -20,8 +20,6 @@ class Entry < ApplicationRecord
     end
 
     def subscribe_to_mailchimp
-      MailchimpService.new.subscribe(self)
-    rescue MailchimpService::SubscriptionError => e
-      Rails.logger.error("MailChimp subscription failed for entry #{id}: #{e.message}")
+      MailchimpSubscribeJob.perform_later(self)
     end
 end

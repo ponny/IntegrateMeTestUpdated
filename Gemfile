@@ -10,6 +10,7 @@ gem 'sassc-rails'
 gem 'terser'
 gem 'jbuilder'
 gem 'bootsnap', require: false
+gem 'solid_queue'
 
 gem 'angularjs-rails'
 gem 'angular_rails_csrf'
